@@ -1,5 +1,5 @@
-# This was designed for the AQA GCSE German Revision Guide
-# Other PDFs on Pearson Revise Online may vary
+# For https://reviseonline.pearson.com/
+# Use at your own risk.
 
 import os
 import requests
