@@ -23,7 +23,7 @@ def main():
     print("2. Open your revision guide table of contents.")
     print("=" * 60)
     
-    input("👉 Press **Enter** here once you are on the table of contents and ran the link grabber javascript...")
+    input("👉 Press **Enter** here once you are on the table of contents.")
 
     print("Automating chapter navigation to capture all signed URLs...")
     
@@ -34,55 +34,104 @@ def main():
     # Execute the chapter navigation JavaScript
     print("Automating chapter navigation...")
 
-    driver.execute_async_script("""
-    const done = arguments[0];
+    driver.switch_to.frame(0)
+    driver.set_script_timeout(180)
 
-    async function clickAllChapters() {
-        // Expand all collapsible category headers
-        const expanders = document.querySelectorAll(
-            'div[class*="tw-cursor-pointer"], .nav-wrapper-nav [class*="flex"]'
-        );
+    result = driver.execute_async_script("""
+const done = arguments[0];
 
-        expanders.forEach(el => {
-            try { el.click(); } catch(e) {}
+async function clickAllPearsonPages() {
+    const normalPages = Array.from(document.querySelectorAll('span[title]'))
+        .filter(el => {
+            const title = el.getAttribute('title');
+            const text = el.innerText.trim().toLowerCase();
+
+            if (!title || text.includes('sign out') ||
+                text.includes('log out') || text.includes('account') ||
+                text.includes('help')) {
+                return false;
+            }
+
+            return el.offsetParent !== null;
         });
 
-        await new Promise(r => setTimeout(r, 1000));
+    const specialPages = Array.from(document.querySelectorAll('[title]'))
+        .filter(el => {
+            const title = el.getAttribute('title')?.trim().toLowerCase();
 
-        // Find all topic/page items in the sidebar
-        const items = document.querySelectorAll(
-            '.row li p, p[title], [class*="truncate"]'
-        );
+            if (!title || el.offsetParent === null) return false;
 
-        console.log(`Found ${items.length} items to click.`);
+            return title.includes('topic overview') ||
+                   title.includes('acknowledgement') ||
+                   title.includes('acknowledgment');
+        });
 
-        for (let i = 0; i < items.length; i++) {
-            try {
-                items[i].scrollIntoView();
-                items[i].click();
-                await new Promise(r => setTimeout(r, 150));
-            } catch(e) {}
+    const items = [...new Set([...normalPages, ...specialPages])];
+
+    const clicked = [];
+    const failed = [];
+
+    for (let i = 0; i < items.length; i++) {
+        try {
+            items[i].scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+
+            items[i].click();
+
+            clicked.push(items[i].getAttribute('title'));
+
+            await new Promise(resolve => setTimeout(resolve, 500));
+        } catch (e) {
+            failed.push({
+                title: items[i].getAttribute('title'),
+                error: String(e)
+            });
         }
-
-        console.log("Finished clicking all items!");
-        done();
     }
 
-    clickAllChapters();
+    done({
+        regularPages: normalPages.length,
+        specialPages: specialPages.length,
+        totalItems: items.length,
+        clicked: clicked.length,
+        failed: failed
+    });
+}
+
+clickAllPearsonPages();
     """)
+
+    print(f"Regular pages: {result['regularPages']}")
+    print(f"Special pages: {result['specialPages']}")
+    print(f"Total entries: {result['totalItems']}")
+    print(f"Clicked: {result['clicked']}")
+    print(f"Failed: {len(result['failed'])}")
 
     # Grab current performance logs
     logs = driver.get_log('performance')
+
+    pdf_requests = []
+
     for entry in logs:
-            try:
-                log_data = json.loads(entry['message'])['message']
-                if log_data['method'] == 'Network.requestWillBeSent':
-                    url = log_data['params']['request']['url']
-                    if 'resource-repository.pearson.com' in url and '.pdf' in url:
-                        if url not in pdf_urls:
-                            pdf_urls.append(url)
-            except Exception:
-                continue
+     try:
+        message = json.loads(entry['message'])['message']
+
+        if message['method'] == 'Network.requestWillBeSent':
+            url = message['params']['request']['url']
+
+            if 'resource-repository.pearson.com' in url:
+                pdf_requests.append(url)
+
+     except Exception:
+        continue
+
+    print("Pearson requests:", len(pdf_requests))
+    for url in pdf_requests:
+     print(url.split('?')[0])
+
+    pdf_urls = pdf_requests
 
     if not pdf_urls:
         print("[!] No URLs captured. Exiting.")
@@ -131,4 +180,3 @@ def main():
 if __name__ == '__main__':
     import json
     main()
-
