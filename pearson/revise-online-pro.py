@@ -70,11 +70,6 @@ def main():
 
     clickAllChapters();
     """)
-    
-    if not pdf_urls:
-        print("[!] No URLs captured. Exiting.")
-        driver.quit()
-        return
 
     # Grab current performance logs
     logs = driver.get_log('performance')
@@ -89,6 +84,11 @@ def main():
             except Exception:
                 continue
 
+    if not pdf_urls:
+        print("[!] No URLs captured. Exiting.")
+        driver.quit()
+        return
+            
     print(f"Captured {len(pdf_urls)} signed URLs via automated navigation.")
 
     os.makedirs(TEMP_DIR, exist_ok=True)
