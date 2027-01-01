@@ -31,10 +31,54 @@ def main():
     # This triggers the browser to fetch the signed PDF URLs without you clicking manually.
     pdf_urls = []
     
-    while True:
-        # Grab current performance logs
-        logs = driver.get_log('performance')
-        for entry in logs:
+    # Execute the chapter navigation JavaScript
+    print("Automating chapter navigation...")
+
+    driver.execute_async_script("""
+    const done = arguments[0];
+
+    async function clickAllChapters() {
+        // Expand all collapsible category headers
+        const expanders = document.querySelectorAll(
+            'div[class*="tw-cursor-pointer"], .nav-wrapper-nav [class*="flex"]'
+        );
+
+        expanders.forEach(el => {
+            try { el.click(); } catch(e) {}
+        });
+
+        await new Promise(r => setTimeout(r, 1000));
+
+        // Find all topic/page items in the sidebar
+        const items = document.querySelectorAll(
+            '.row li p, p[title], [class*="truncate"]'
+        );
+
+        console.log(`Found ${items.length} items to click.`);
+
+        for (let i = 0; i < items.length; i++) {
+            try {
+                items[i].scrollIntoView();
+                items[i].click();
+                await new Promise(r => setTimeout(r, 150));
+            } catch(e) {}
+        }
+
+        console.log("Finished clicking all items!");
+        done();
+    }
+
+    clickAllChapters();
+    """)
+    
+    if not pdf_urls:
+        print("[!] No URLs captured. Exiting.")
+        driver.quit()
+        return
+
+    # Grab current performance logs
+    logs = driver.get_log('performance')
+    for entry in logs:
             try:
                 log_data = json.loads(entry['message'])['message']
                 if log_data['method'] == 'Network.requestWillBeSent':
@@ -44,30 +88,8 @@ def main():
                             pdf_urls.append(url)
             except Exception:
                 continue
-                
-        # Use JavaScript to click the next unvisited or available chapter/page element in the sidebar/toc
-        clicked_new = driver.execute_script("""
-            let items = Array.from(document.querySelectorAll('p[title], .tw-truncate, [class*="chapter"], [class*="item"]'));
-            for (let item of items) {
-                if (!item.getAttribute('data-clicked') && item.offsetParent !== null) {
-                    item.setAttribute('data-clicked', 'true');
-                    item.click();
-                    return true;
-                }
-            }
-            return false;
-        """)
-        
-        if not clicked_new:
-            break
-        driver.implicitly_wait(1)
 
     print(f"Captured {len(pdf_urls)} signed URLs via automated navigation.")
-    
-    if not pdf_urls:
-        print("[!] No URLs captured. Exiting.")
-        driver.quit()
-        return
 
     os.makedirs(TEMP_DIR, exist_ok=True)
     writer = PdfWriter()
