@@ -1,4 +1,5 @@
-// make sure it's set to player, not top
+// set developer tools console to player, not top
+// use at your own risk
 
 async function clickAllPearsonPages() {
     console.log("🚀 Starting Pearson page clicker...");
